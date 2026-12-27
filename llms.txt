@@ -1,0 +1,51 @@
+# Document Numbers for Laravel Go
+
+> Unique, sequential invoice and document numbers. Go module `github.com/webmonks-technologies/laravel-document-numbers-go`, MIT, by WebMonks Technologies (https://webmonks.in).
+
+Package name `documentnumbers`. Needs `go.laravel.com` v0.7 and Go 1.27. Works on SQLite, MySQL, MariaDB and PostgreSQL.
+
+## Install
+
+1. `go get github.com/webmonks-technologies/laravel-document-numbers-go`
+2. Add `documentnumbers.New()` to `laravel.Options.Packages` in `bootstrap/app.go`
+3. Run `laravel migrate`. It creates the table `document_sequences`.
+
+## API
+
+- `Next(ctx, series, pattern string, options ...Option) (string, error)`: claims the next number
+- `ContinueFrom(ctx, lastUsed int64, series, pattern string, options ...Option) error`: carries on after documents numbered before the install. It never moves a counter back.
+- `On(date time.Time) Option`: use the document's date instead of today
+- `YearStart(month time.Month) Option`: another first month of the financial year
+- `New(configure ...func(cfg *Config)) *Package`, with `Config{Location *time.Location, YearStart time.Month}`
+- Errors: `ErrNoSequence` (the pattern has no `{SEQ}`), `ErrNameTooLong` (series and pattern over 191 bytes)
+
+Pattern tokens: `{SEQ}`, `{SEQ:5}`, `{FY}` (2526), `{FY-}` (2025-26), `{YYYY}`, `{YY}`, `{MM}`.
+
+Settings: `DOCUMENT_NUMBERS_TIMEZONE` (such as `Asia/Kolkata`), `DOCUMENT_NUMBERS_YEAR_START` (1 to 12, default 4).
+
+## Example
+
+    err := db.Transaction(r, func(ctx context.Context) error {
+        number, err := documentnumbers.Next(ctx, "company:1", "INV{FY}/{SEQ:5}")
+        if err != nil {
+            return err
+        }
+        invoice.Number = number
+        return model.Create(ctx, &invoice)
+    })
+
+## Rules to follow
+
+- Call `Next` inside the same `db.Transaction` that saves the document, with the transaction's `ctx`. Outside a transaction the number is unique, but a failed save leaves a gap.
+- Do not read the last number from the documents table and add 1.
+- Use one series name for each thing that counts separately.
+- For MariaDB the database URL must start with `mariadb://`.
+- Set the time zone when the server runs on UTC.
+- Keep slow work out of the transaction, because other documents in the series wait for it.
+
+## Links
+
+- [README](https://github.com/webmonks-technologies/laravel-document-numbers-go/blob/main/README.md): install, settings and examples
+- [API reference](https://pkg.go.dev/github.com/webmonks-technologies/laravel-document-numbers-go)
+- [Changelog](https://github.com/webmonks-technologies/laravel-document-numbers-go/blob/main/CHANGELOG.md)
+- [PHP version](https://github.com/webmonks-technologies/laravel-document-numbers)
